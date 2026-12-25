@@ -30,7 +30,8 @@ class Layer:
     fine: int = 0
     vel_low: int = 0
     vel_high: int = 127
-    loop: int = 0            # 0 off, 1 forward, 3 reverse
+    loop: bool = False
+    reverse: bool = False
     loop_start: int = 0
     crossfade: int = 0       # frames
 
@@ -89,9 +90,9 @@ def _layer(number, layer):
         ("LoopStart", 0), ("LoopEnd", 0), ("LoopCrossfadeLength", 0), ("LoopTune", 0),
         ("Mute", False), ("RootNote", 0), ("KeyTrack", False),
         ("SampleName", used.sample_name), ("SampleFile", used.sample_file),
-        ("SliceIndex", 129), ("Direction", 0), ("Offset", 0),
+        ("SliceIndex", 129), ("Direction", int(used.reverse)), ("Offset", 0),
         ("SliceStart", used.start), ("SliceEnd", used.end),
-        ("SliceLoopStart", used.loop_start), ("SliceLoop", used.loop),
+        ("SliceLoopStart", used.loop_start), ("SliceLoop", int(used.loop)),
         ("SliceLoopCrossFadeLength", used.crossfade)]) + "          </Layer>\n"
 
 

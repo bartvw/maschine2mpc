@@ -99,9 +99,23 @@ class Synthetic(unittest.TestCase):
             self.assertEqual((layer["loopCrossfadeLength"], layer["sliceInfo"]["LoopCrossfadeLength"]),
                              (wanted, wanted))
 
+    def test_reverse_is_written_as_direction(self):
+        pad = self.pad(zones=[zone()], reverse=True)
+        layer = ET.fromstring(xpm.program("Kit", [pad])).find(".//Layer")
+        self.assertEqual((layer.findtext("Direction"), layer.findtext("SliceLoop")), ("1", "0"))
+        text = gzip.decompress(xpj.project("Kit", [pad])[0]).decode()
+        data = json.loads(text[text.index("{"):])["data"]
+        first = data["tracks"][0]["program"]["drum"]["instruments"][0]["layersv"][0]
+        self.assertEqual((first["direction"], first["loop"]), (1, False))
+
     def test_equal_file_names_stay_apart(self):
         pads = [xpm.Pad(layers=[xpm.Layer("K", f"Samples/{d}/K.wav", 0, 9)]) for d in "ab"]
-        self.assertEqual(list(xpj.flat_names(pads).values()), ["K.wav", "K (2).wav"])
+        names = xpj.flat_names(pads)
+        self.assertEqual(list(names.values()), ["K.wav", "K (2).wav"])
+        layers = [pad.layers[0] for pad in maschine2mpc.beside(pads, names)]
+        self.assertEqual([(x.sample_name, x.sample_file) for x in layers],
+                         [("K", "K.wav"), ("K (2)", "K (2).wav")])
+        self.assertEqual(pads[1].layers[0].sample_file, "Samples/b/K.wav")
 
 
 @unittest.skipUnless(FADED_REELS.is_dir(), "Faded Reels is not installed")

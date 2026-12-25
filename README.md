@@ -20,6 +20,7 @@ Converted Expansions/
 | `-o DIR` | output folder (default `Converted Expansions`) |
 | `--kit NAME` | only this kit; repeatable |
 | `--format xpm` | write drum programs instead of `.xpj`; `both` writes both |
+| `--flat` | `.xpm` only: a folder per kit, with its samples next to the `.xpm` |
 | `--used-only` | copy only the samples the kits use |
 | `--reference name` | `.xpm` only: put the subfolder in `SampleName` as well as `SampleFile` |
 | `--no-warp` | play loops at their original tempo |
@@ -34,8 +35,10 @@ the current project. Kit samples are stored twice: in `Samples/` and in the
 flat `_[ProjectData]` folder the MPC needs.
 
 `--format xpm` writes drum programs that refer to `Samples/...`. SampQOL's Load
-Kit (0.5.2) can't use those: it reads only the samples, first layer only, and
-only from the folder the `.xpm` is in ("No samples found next to the .xpm file").
+Kit can't use those: it only looks in the folder the `.xpm` is in ("No samples
+found next to the .xpm file"). Add `--flat` to put the samples there. Up to 0.5.2
+it loads only the samples, first layer only. 0.6a1 also loads pad settings, but no
+loops: those pads play once.
 
 The projects are built on `project-template.json.gz`, made with
 `make_template.py` from an existing one-kit project (MPC 3.7.1).

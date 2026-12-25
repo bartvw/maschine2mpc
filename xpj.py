@@ -59,10 +59,10 @@ def _set_layer(node, layer, file_name):
     _put(node, sampleName=PurePosixPath(file_name).stem, sampleFile=file_name,
          coarseTune=layer.coarse, fineTune=layer.fine,
          velocityStart=layer.vel_low, velocityEnd=layer.vel_high,
-         direction=int(layer.loop == 3))
+         direction=int(layer.reverse))
     _put(node["volume"], gainCoefficient=gain, controlValue=gain)
     _put(node["sliceInfo"], Start=layer.start, End=layer.end)
-    if layer.loop == 1:
+    if layer.loop:
         _put(node, sampleStart=layer.start, sampleEnd=layer.end, loop=True, loopMode=1,
              loopStart=layer.loop_start, loopEnd=layer.end,
              loopCrossfadeLength=layer.crossfade,

@@ -13,6 +13,7 @@ creates
 The expansion itself is only read. Python 3.8+, no dependencies.
 """
 import argparse
+import dataclasses
 import math
 import re
 import shutil
@@ -174,7 +175,7 @@ def make_layer(zone, sound, relative, reference, info):
         volume=mpc_volume(decibels(zone.gain)),
         coarse=coarse, fine=cents - coarse * 100,
         vel_low=zone.vel_low, vel_high=zone.vel_high,
-        loop=3 if sound.reverse else int(looped),
+        loop=looped, reverse=sound.reverse,
         loop_start=zone.loop_start if looped else 0, crossfade=crossfade)
 
 
@@ -269,6 +270,14 @@ def copy_sample(path, destination):
     shutil.copyfile(path, destination)
 
 
+def beside(pads, names):
+    """The same pads, referring to samples in the program's own folder."""
+    return [dataclasses.replace(pad, layers=[
+        dataclasses.replace(layer, sample_file=names[layer.sample_file],
+                            sample_name=PurePosixPath(names[layer.sample_file]).stem)
+        for layer in pad.layers]) for pad in pads]
+
+
 def convert(source, output, args):
     name = re.sub(r" Library$", "", source.name)
     kits = find_kits(source)
@@ -314,7 +323,16 @@ def convert(source, output, args):
             copy_sample(path, target / relative)
         for title, pads in programs.items():
             if args.format in ("xpm", "both"):
-                (target / f"{title}.xpm").write_text(xpm.program(title, pads), encoding="utf-8")
+                folder = target
+                if args.flat:
+                    folder, names = target / title, xpj.flat_names(pads)
+                    for relative, name in names.items():
+                        copy_sample(store.used[relative], folder / name)
+                    pads_out = beside(pads, names)
+                else:
+                    pads_out = pads
+                (folder / f"{title}.xpm").write_text(xpm.program(title, pads_out),
+                                                     encoding="utf-8")
             if args.format in ("xpj", "both"):
                 blob, names = xpj.project(title, pads)
                 for relative, name in names.items():
@@ -334,6 +352,8 @@ def main():
                         help="convert only this kit (repeatable)")
     parser.add_argument("--format", choices=("xpm", "xpj", "both"), default="xpj",
                         help="MPC projects (default), drum programs, or both")
+    parser.add_argument("--flat", action="store_true",
+                        help="for .xpm: a folder per kit, with its samples next to the .xpm")
     parser.add_argument("--used-only", action="store_true",
                         help="copy only samples the kits use, not the whole Samples folder")
     parser.add_argument("--reference", choices=("file", "name"), default="file",
@@ -345,6 +365,8 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="write nothing")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args()
+    if args.flat and args.format == "xpj":
+        parser.error("--flat needs --format xpm or both")
     ok = True
     for source in args.expansion:
         source = source.resolve()
