@@ -55,6 +55,8 @@ Tested on the device in December 2026, with SampQOL 0.6a1 on the card:
   nothing). Loops don't load, whether written as `SliceLoop`, `Loop` or both.
 - Loops need Maschine's crossfade, or they click. The MPC applies
   `loopCrossfadeLength` (frames).
+- Kit previews: `[Previews]/<kit>.xpm.ogg` next to the `.xpm` (name taken from
+  existing Kit Maker kits). OGG and WAV both play in Sample Select.
 - Choke groups and reverse work in a `.xpj`.
 
 ## Format notes

@@ -120,6 +120,15 @@ class Synthetic(unittest.TestCase):
 
 @unittest.skipUnless(FADED_REELS.is_dir(), "Faded Reels is not installed")
 class RealKit(unittest.TestCase):
+    def test_preview_is_named_after_the_program(self):
+        kit = FADED_REELS / "Groups/Kits/NYC Kit.mxgrp"
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder) / "NYC Kit.xpm"
+            self.assertTrue(maschine2mpc.copy_preview(kit, program))
+            copy = Path(folder) / "[Previews]/NYC Kit.xpm.ogg"
+            self.assertEqual(copy.read_bytes()[:4], b"OggS")
+            self.assertFalse(maschine2mpc.copy_preview(kit.with_name("X.mxgrp"), program))
+
     def test_nyc_kit(self):
         group = mxgrp.read_group(FADED_REELS / "Groups/Kits/NYC Kit.mxgrp")
         self.assertEqual((group.name, len(group.sounds), group.warnings), ("NYC Kit", 16, []))

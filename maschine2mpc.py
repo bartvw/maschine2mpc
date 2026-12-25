@@ -270,6 +270,18 @@ def copy_sample(path, destination):
     shutil.copyfile(path, destination)
 
 
+def copy_preview(kit, program):
+    """Put Maschine's preview of a kit where Load Kit looks for it.
+
+    Returns False if the expansion has none.
+    """
+    source = kit.parent / ".previews" / f"{kit.name}.ogg"
+    if not source.is_file():
+        return False
+    copy_sample(source, program.parent / "[Previews]" / f"{program.name}.ogg")
+    return True
+
+
 def beside(pads, names):
     """The same pads, referring to samples in the program's own folder."""
     return [dataclasses.replace(pad, layers=[
@@ -294,6 +306,7 @@ def convert(source, output, args):
 
     print(f"{name}: {len(kits)} kits")
     store, programs, taken, failed, notes = SampleStore(source), {}, set(), 0, 0
+    origin = {}
     for kit in kits:
         messages = []
         try:
@@ -312,7 +325,7 @@ def convert(source, output, args):
             print(f"  {kit.stem}: SKIPPED, no usable samples")
             continue
         title = unique_name(kit, taken)
-        programs[title] = pads
+        programs[title], origin[title] = pads, kit
 
     samples = dict(store.used) if args.used_only else {**dict(store.own()), **store.used}
     if args.dry_run:
@@ -331,8 +344,12 @@ def convert(source, output, args):
                     pads_out = beside(pads, names)
                 else:
                     pads_out = pads
-                (folder / f"{title}.xpm").write_text(xpm.program(title, pads_out),
-                                                     encoding="utf-8")
+                program = folder / f"{title}.xpm"
+                program.write_text(xpm.program(title, pads_out), encoding="utf-8")
+                if not copy_preview(origin[title], program):
+                    notes += 1
+                    if args.verbose:
+                        print(f"  {title}: no preview in the expansion")
             if args.format in ("xpj", "both"):
                 blob, names = xpj.project(title, pads)
                 for relative, name in names.items():

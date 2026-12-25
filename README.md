@@ -54,6 +54,9 @@ Sample with SampQOL 0.6a1:
 
 - Without `--flat`, a `.xpm` refers to `Samples/...`. Load Kit can't follow that
   and says "No samples found next to the .xpm file".
+- Each `.xpm` gets the preview Maschine has for the kit, as
+  `[Previews]/<kit>.xpm.ogg`. SampQOL plays it when you select the kit in Sample
+  Select (OGG previews need SampQOL 0.5.0 or later).
 - Up to SampQOL 0.5.2, Load Kit loads only the samples of a `.xpm`, without the
   pad settings.
 
