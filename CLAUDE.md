@@ -1,0 +1,72 @@
+# CLAUDE.md
+
+Guidance for Claude Code when working in this folder.
+
+## What this is
+
+maschine2mpc converts Native Instruments Maschine expansions to kits for the
+Akai MPC Sample: one MPC project (`.xpj`) per kit, plus the expansion's `Samples`
+folder with its structure intact. [README.md](README.md) covers usage, options
+and what is and isn't converted.
+
+## Commands
+
+```sh
+python3 maschine2mpc.py "/Users/Shared/<Name> Library" --kit "NYC Kit" -v
+python3 maschine2mpc.py "/Users/Shared/<Name> Library" --dry-run    # writes nothing
+python3 -m unittest                                                 # run after every change
+```
+
+Python 3.8+, standard library only. Keep it free of dependencies.
+
+## Files
+
+- `mxgrp.py`: reads Maschine groups (`.mxgrp`).
+- `maschine2mpc.py`: command line, sample lookup, and the translation of
+  Maschine values to MPC values (`make_pad`, `make_layer`, `set_envelope`).
+- `xpj.py`: writes projects, by filling in `project-template.json.gz`.
+- `xpm.py`: writes drum programs. Also holds the `Pad` and `Layer` classes that
+  both writers use.
+- `make_template.py`: makes the template from an existing one-kit project.
+
+## Rules
+
+- The expansions in `/Users/Shared/* Library` are read-only source material.
+  Reading all of them for a test is fine; convert only the ones the user names.
+- Copy the whole `Samples` folder by default, also samples no kit uses. The user
+  works with the samples outside the kits too.
+- Ask before writing to the MPC's card (`/Volumes/MPCSAMPLE`), and never
+  overwrite or delete existing folders there. After copying, compare with
+  `diff -r -x '._*' -x .DS_Store`; macOS adds those files itself.
+- Don't commit or publish `Converted Expansions/`: the samples are licensed.
+- Ask before downloading or installing anything.
+
+## What the MPC Sample does
+
+Tested on the device in December 2026, or from the SampQOL 0.5.2 manual:
+
+- `.xpj` with `<kit>_[ProjectData]/` next to it loads and plays. The samples must
+  be flat in that folder, so names that clash get a number (`flat_names`).
+- `.xpm` is loaded by SampQOL, not by Akai's firmware: samples only, first layer
+  only, and only from the `.xpm`'s own folder. Subfolders fail with "No samples
+  found next to the .xpm file". That is why `.xpj` is the default.
+- Loops need Maschine's crossfade, or they click. The MPC applies
+  `loopCrossfadeLength` (frames).
+- Not tested on the device: reverse samples and choke groups.
+
+## Format notes
+
+- `.mxgrp` is an undocumented binary boost archive. The reader syncs on object
+  ids that count up by one; Maschine 2.5 and later has one extra id and zero byte
+  per value (`lead`). Don't hard-code offsets from one kit: the distances differ
+  per Maschine version. After changing `mxgrp.py`, parse all installed `.mxgrp`
+  files. The last full run read all 2,455 without errors.
+- Zone `end` and `loop_end` are inclusive; `Layer.end` and the MPC are exclusive.
+- MPC volume 0.707946 is 0 dB and 1.0 is +6 dB. A layer's `gainCoefficient` in a
+  `.xpj` is linear instead, with 1.0 as 0 dB.
+- Envelope times are logarithmic, 1 ms to 100 s.
+- An Audio module clip is only looped and warped if it is a whole number of
+  beats. Warping uneven clips would mangle them.
+- `xpj._put` refuses keys the template doesn't have, so typos fail loudly.
+- ConvertWithMoss (https://github.com/git-moss/ConvertWithMoss) is the best
+  reference for both formats.
