@@ -1,7 +1,7 @@
 # maschine2mpc
 
 Converts Native Instruments Maschine expansions to kits for the Akai MPC Sample:
-one MPC project (`.xpj`) per kit, with the pad settings, plus the expansion's
+one `.xpj` file per kit, with the pad settings, plus the expansion's
 samples in their original folders.
 
 Python 3.8+, no dependencies. The expansion itself is only read.
@@ -20,9 +20,17 @@ Converted Expansions/
     NYC Kit_[ProjectData]/     the samples this kit uses
 ```
 
-Copy the whole `Faded Reels` folder to the SD card. On the MPC, save your current
-project first, because loading a kit replaces it. Then choose `SHIFT` + `PAD 16` >
-`Load Project`.
+Copy the whole `Faded Reels` folder to the SD card. On the MPC:
+
+1. Open the project browser: `SHIFT` + `PAD 16` > `Load Project`.
+2. Go to the folder and select the kit's `.xpj`.
+3. Choose `Load Kit`. Don't open the file as a project: it is meant as a kit, and
+   the MPC can refuse it with "This project is not supported".
+
+On the stock firmware, `Load Kit` replaces the pads in all banks but keeps your
+sequences and their notes. Save your project first if you want to keep its sounds.
+With [SampQOL](https://github.com/snarebes/SampQOL-OS), it puts the kit on a track
+in your current project.
 
 All samples are copied, also those no kit uses. Samples that are in a kit are
 stored twice, because the MPC needs them together in `_[ProjectData]`.
@@ -42,13 +50,13 @@ stored twice, because the MPC needs them together in `_[ProjectData]`.
 
 ## `.xpj` or `.xpm`
 
-A `.xpm` loads into the current project, but only through
-[SampQOL](https://github.com/snarebes/SampQOL-OS)'s Load Kit. Tested on an MPC
-Sample with SampQOL 0.6a1:
+Both load with `Load Kit`, but a `.xpm` needs SampQOL. Tested on an MPC Sample with
+SampQOL 0.6a1:
 
 | | `.xpj` | `.xpm` with `--flat` |
 | --- | --- | --- |
-| Loads | as a project, replacing the current one | into the current project |
+| `Load Kit` with SampQOL | onto a track | onto a track |
+| `Load Kit` on stock firmware | replaces all banks, keeps the sequences | not possible |
 | Tuning, choke groups, reverse, warp | yes | yes |
 | Loops, with crossfade | yes | no, the pad plays once |
 

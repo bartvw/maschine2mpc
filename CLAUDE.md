@@ -5,7 +5,7 @@ Guidance for Claude Code when working in this folder.
 ## What this is
 
 maschine2mpc converts Native Instruments Maschine expansions to kits for the
-Akai MPC Sample: one MPC project (`.xpj`) per kit, plus the expansion's `Samples`
+Akai MPC Sample: one `.xpj` per kit (a project file, loaded as a kit), plus the expansion's `Samples`
 folder with its structure intact. [README.md](README.md) covers usage, options
 and what is and isn't converted.
 
@@ -45,6 +45,10 @@ Python 3.8+, standard library only. Keep it free of dependencies.
 
 Tested on the device in December 2026, with SampQOL 0.6a1 on the card:
 
+- Load a `.xpj` with "Load Kit" in the project browser, not as a project: that can
+  fail with "This project is not supported". On stock firmware Load Kit replaces
+  all banks but keeps the sequences and notes; with SampQOL it puts the kit on a
+  track in the current project.
 - `.xpj` with `<kit>_[ProjectData]/` next to it loads and plays. The samples must
   be flat in that folder, so names that clash get a number (`flat_names`).
 - `.xpm` is loaded by SampQOL, not by Akai's firmware, and only with the samples in
@@ -58,8 +62,7 @@ Tested on the device in December 2026, with SampQOL 0.6a1 on the card:
 - Kit previews: `[Previews]/<kit>.xpm.ogg` next to the `.xpm` (name taken from
   existing Kit Maker kits). OGG and WAV both play in Sample Select.
 - Choke groups and reverse work in a `.xpj`.
-- Loop settings in a `.xpj`, tested via Load Kit with SampQOL on the card (opening
-  that test project directly gave "This project is not supported", cause unknown):
+- Loop settings in a `.xpj`, tested with SampQOL on the card:
   - `loopMode` 1 is forward, 2 ping-pong, 3 reverse. Modes 2 and 3 loop with
     `triggerMode` 2 (note on) but play once with 0 (one-shot).
   - The amp envelope's `Looped` works: attack and decay repeat while held.
@@ -67,9 +70,13 @@ Tested on the device in December 2026, with SampQOL 0.6a1 on the card:
     with some clicks. `TailLoopPosition` was only tested at 0.5. Not tested
     without SampQOL, which has a Tail feature of its own.
   - No effect: `loopEnd` before the sample end (it plays on to the end),
-    `loopFineTune` 100, `NumLoopRepeats` 2 and `LoopCrossfadeType` 1.
-  - A loop that is only in `sliceInfo`, with `layerLoopModeOverridesSliceLoopMode`
-    false, doesn't loop.
+    `loopFineTune` 100 and `NumLoopRepeats` 2.
+  - The crossfade is linear with `LoopCrossfadeType` 0 (noise dips in volume at the
+    loop). Type 1 sounded about the same; judged by ear, not measured.
+  - In ping-pong and reverse loops a crossfade makes no audible difference.
+  - With `layerLoopModeOverridesSliceLoopMode` false, a pad loops if the layer's
+    `loop` is true and `loopMode` 1, but not with false and 0, even if `sliceInfo`
+    has the loop.
 
 ## Format notes
 

@@ -7,7 +7,7 @@ creates
 
     Converted Expansions/Faded Reels/
       Samples/...            same folders as in the expansion
-      NYC Kit.xpj            one project per kit
+      NYC Kit.xpj            one per kit; open it with Load Kit on the MPC
       NYC Kit_[ProjectData]/ the samples that kit uses
 
 The expansion itself is only read. Python 3.8+, no dependencies.
