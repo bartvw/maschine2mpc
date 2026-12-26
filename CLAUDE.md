@@ -58,6 +58,18 @@ Tested on the device in December 2026, with SampQOL 0.6a1 on the card:
 - Kit previews: `[Previews]/<kit>.xpm.ogg` next to the `.xpm` (name taken from
   existing Kit Maker kits). OGG and WAV both play in Sample Select.
 - Choke groups and reverse work in a `.xpj`.
+- Loop settings in a `.xpj`, tested via Load Kit with SampQOL on the card (opening
+  that test project directly gave "This project is not supported", cause unknown):
+  - `loopMode` 1 is forward, 2 ping-pong, 3 reverse. Modes 2 and 3 loop with
+    `triggerMode` 2 (note on) but play once with 0 (one-shot).
+  - The amp envelope's `Looped` works: attack and decay repeat while held.
+  - `TailLength` (longer value, longer tail) works on a one-shot without a loop,
+    with some clicks. `TailLoopPosition` was only tested at 0.5. Not tested
+    without SampQOL, which has a Tail feature of its own.
+  - No effect: `loopEnd` before the sample end (it plays on to the end),
+    `loopFineTune` 100, `NumLoopRepeats` 2 and `LoopCrossfadeType` 1.
+  - A loop that is only in `sliceInfo`, with `layerLoopModeOverridesSliceLoopMode`
+    false, doesn't loop.
 
 ## Format notes
 
