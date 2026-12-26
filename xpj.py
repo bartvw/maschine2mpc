@@ -37,9 +37,13 @@ def _put(node, **values):
         node[key] = value
 
 
-def flat_names(pads):
-    """Relative sample path -> unique file name in the flat data folder."""
-    names, taken = {}, set()
+def flat_names(pads, names=None):
+    """Relative sample path -> unique file name in one flat folder.
+
+    Kits that share a folder pass the same `names`, which is added to.
+    """
+    names = {} if names is None else names
+    taken = {name.casefold() for name in names.values()}
     for pad in pads:
         for layer in pad.layers:
             if layer.sample_file in names:

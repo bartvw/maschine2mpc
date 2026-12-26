@@ -55,11 +55,17 @@ Tested on the device in December 2026, with SampQOL 0.6a1 on the card:
 - `.xpj` with `<kit>_[ProjectData]/` next to it loads and plays. The samples must
   be flat in that folder, so names that clash get a number (`flat_names`).
 - `.xpm` is loaded by SampQOL, not by Akai's firmware, and only with the samples in
-  the `.xpm`'s own folder, so that is the only layout we write. Subfolders fail with "No samples found next to
-  the .xpm file". That is why `.xpj` is the default.
+  the `.xpm`'s own folder. Subfolders fail with "No samples found next to the .xpm
+  file". All kits of an expansion share one folder with their samples (the user wants
+  this), so `plan_kit` keeps the names unique across the expansion (`shared`). That is why `.xpj` is the default.
 - With 0.6a1 a `.xpm` loads with tuning, warp tempo, choke groups and
   one-shot/note-on, and reverse if written as `Direction` 1 (`SliceLoop` 3 does
   nothing). Loops don't load, whether written as `SliceLoop`, `Loop` or both.
+- Also working from a `.xpm`: sample start and end, pan, pad and layer volume, low- and
+  high-pass filter, resonance, attack and release. On a one-shot, hold and decay need
+  `VolumeDecayType` False; True times the decay to the end of the sample. Note On pads
+  ignore decay and sustain (tested with sustain 0). Pad colors came out all blue.
+  Tuning is right over the whole range of -36 to +36 semitones, with fine tune and base key.
 - Loops need Maschine's crossfade, or they click. The MPC applies
   `loopCrossfadeLength` (frames).
 - Kit previews: `[Previews]/<kit>.xpm.ogg` next to the `.xpm` (name taken from

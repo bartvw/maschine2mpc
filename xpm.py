@@ -113,8 +113,9 @@ def _instrument(number, pad):
             ("VelocityToFilterEnvelope", 0.0), ("FilterAttack", 0.0),
             ("FilterDecay", 0.047244), ("FilterSustain", 1.0), ("FilterRelease", 0.0),
             ("FilterHold", 0.0), ("FilterDecayType", True), ("FilterADEnvelope", True),
-            ("VolumeHold", pad.hold), ("VolumeDecayType", True),
-            ("VolumeADEnvelope", pad.ad_envelope),
+            ("VolumeHold", pad.hold),
+            # True times the decay to end with the sample, False starts it after the hold.
+            ("VolumeDecayType", pad.ad_envelope), ("VolumeADEnvelope", pad.ad_envelope),
             ("VolumeAttack", pad.attack), ("VolumeDecay", pad.decay),
             ("VolumeSustain", pad.sustain), ("VolumeRelease", pad.release),
             ("VelocityToPitch", 0.0), ("VelocityToVolumeAttack", 0.0),

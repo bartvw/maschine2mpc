@@ -86,8 +86,17 @@ SampQOL 0.6a1:
 | Tuning, choke groups, reverse, warp | yes | yes |
 | Loops, with crossfade | yes | no, the pad plays once |
 
-- Each `.xpm` gets a folder of its own, with the kit's samples next to it. Load Kit
-  doesn't look in other folders.
+- All `.xpm` kits of an expansion are in one folder, with their samples next to them,
+  because Load Kit doesn't look in other folders. A sample that several kits use is
+  there once. Different samples with the same name get a number.
+
+  ```
+  Faded Reels/
+    NYC Kit.xpm
+    ASMR Kit.xpm
+    Snare NYC 1.wav ...
+    [Previews]/NYC Kit.xpm.ogg ...
+  ```
 - Each `.xpm` gets the preview Maschine has for the kit, as
   `[Previews]/<kit>.xpm.ogg`. SampQOL plays it when you select the kit in Sample
   Select (OGG previews need SampQOL 0.5.0 or later).

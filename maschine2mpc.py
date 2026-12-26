@@ -355,21 +355,24 @@ def beside(pads, names):
         for layer in pad.layers]) for pad in pads]
 
 
-def plan_kit(title, pads, kit, store, target, args, note):
+def plan_kit(title, pads, kit, store, target, args, note, shared):
     """[(destination, source)] for one kit. The source is a file to copy, or a
-    function that returns the contents."""
+    function that returns the contents. `shared` holds the names of the samples
+    that all .xpm kits of the expansion have in common, and is added to."""
     files = []
     if args.format in ("xpm", "both"):
-        # The MPC only finds samples in the .xpm's own folder, so each kit gets one.
-        folder, names = target / title, xpj.flat_names(pads)
-        files += [(folder / name, store.used[relative]) for relative, name in names.items()]
-        flat = beside(pads, names)
-        program = folder / f"{title}.xpm"
+        # The MPC only finds samples in the .xpm's own folder, so they go side by side.
+        known = set(shared)
+        files += [(target / name, store.used[relative])
+                  for relative, name in xpj.flat_names(pads, shared).items()
+                  if relative not in known]
+        flat = beside(pads, shared)
+        program = target / f"{title}.xpm"
         files.append((program, lambda: xpm.program(title, flat).encode("utf-8")))
         preview = find_preview(kit)
         if preview:
             # Where Load Kit looks for it.
-            files.append((folder / "[Previews]" / f"{program.name}.ogg", preview))
+            files.append((target / "[Previews]" / f"{program.name}.ogg", preview))
         else:
             note("no preview in the expansion")
     if args.format in ("xpj", "both"):
@@ -433,7 +436,7 @@ def convert(source, output, args, progress, totals, label=""):
     if not args.size:
         print(f"{label}{name}: {len(kits)} kits")
     store, taken, failed, notes = SampleStore(source), set(), 0, 0
-    count, kit_files, needed = 0, [], set()
+    count, kit_files, needed, shared = 0, [], set(), {}
     for number, kit in enumerate(kits):
         progress.show("Reading", number, len(kits),
                       f"{name}: {kit.stem}" if args.size else kit.stem)
@@ -451,7 +454,7 @@ def convert(source, output, args, progress, totals, label=""):
             count += 1
             needed.update(layer.sample_file for pad in pads for layer in pad.layers)
             kit_files += plan_kit(unique_name(kit, taken), pads, kit, store, target, args,
-                                  messages.append)
+                                  messages.append, shared)
         notes += len(messages)
         if args.verbose:
             for message in messages:

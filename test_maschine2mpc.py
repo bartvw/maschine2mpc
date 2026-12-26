@@ -130,6 +130,16 @@ class Synthetic(unittest.TestCase):
         first = data["tracks"][0]["program"]["drum"]["instruments"][0]["layersv"][0]
         self.assertEqual((first["direction"], first["loop"]), (1, False))
 
+    def test_decay_starts_after_the_hold(self):
+        for envelope, from_end in ((0, True), (1, False), (2, False)):
+            pad = self.pad(zones=[zone(end=88199)], envelope=envelope, hold=0.2, decay=0.3)
+            node = ET.fromstring(xpm.program("Kit", [pad])).find(".//Instrument")
+            self.assertEqual(node.findtext("VolumeDecayType"), str(from_end))
+            text = gzip.decompress(xpj.project("Kit", [pad])[0]).decode()
+            data = json.loads(text[text.index("{"):])["data"]
+            synth = data["tracks"][0]["program"]["drum"]["instruments"][0]["synthSection"]
+            self.assertEqual(synth["ampEnvelope"]["DecayFromEnd"]["value0"], from_end)
+
     def test_equal_file_names_stay_apart(self):
         pads = [xpm.Pad(layers=[xpm.Layer("K", f"Samples/{d}/K.wav", 0, 9)]) for d in "ab"]
         names = xpj.flat_names(pads)
@@ -192,8 +202,27 @@ class Batch(unittest.TestCase):
     def test_programs_get_samples_and_preview_beside_them(self):
         self.run_main(self.shared / "A Library", "--format", "xpm")
         self.assertEqual(set(self.written()), {
-            "A/A Kit/K.wav", "A/A Kit/A Kit.xpm",
-            "A/A Kit/[Previews]/A Kit.xpm.ogg"})
+            "A/K.wav", "A/A Kit.xpm", "A/[Previews]/A Kit.xpm.ogg"})
+
+    def test_programs_of_an_expansion_share_a_folder(self):
+        # Two kits use K.wav, and one also a different sample with the same name.
+        library = self.shared / "A Library"
+        (library / "Samples/Other").mkdir()
+        (library / "Samples/Other/K.wav").write_bytes(b"other")
+        (library / "Groups/B Kit.mxgrp").touch()
+        def read(kit):
+            paths = ["Samples/K.wav"] + ["Samples/Other/K.wav"] * (kit.stem == "B Kit")
+            return types.SimpleNamespace(
+                warnings=[], sounds=[mxgrp.Sound("K", zones=[zone(p)]) for p in paths])
+        self.read_group.side_effect = read
+        self.run_main(library, "--format", "xpm")
+        self.assertEqual(set(self.written()), {
+            "A/K.wav", "A/K (2).wav", "A/A Kit.xpm", "A/B Kit.xpm",
+            "A/[Previews]/A Kit.xpm.ogg"})
+        self.assertEqual((self.output / "A/K (2).wav").read_bytes(), b"other")
+        tree = ET.parse(self.output / "A/B Kit.xpm")
+        self.assertEqual([x.text for x in tree.iter("SampleFile") if x.text],
+                         ["K.wav", "K (2).wav"])
 
     def test_samples_option_adds_the_whole_folder(self):
         self.run_main(self.shared / "A Library", "--samples")
