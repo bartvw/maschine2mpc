@@ -1,8 +1,8 @@
 # maschine2mpc
 
 Converts Native Instruments Maschine expansions to kits for the Akai MPC Sample:
-one `.xpj` file per kit, with the pad settings, plus the expansion's
-samples in their original folders.
+one `.xpj` file per kit, with the pad settings, and the samples it uses.
+Optionally it also copies all the expansion's samples, in their original folders.
 
 Python 3.8+, no dependencies. The expansion itself is only read.
 
@@ -15,10 +15,36 @@ python3 maschine2mpc.py "/Users/Shared/Faded Reels Library"
 ```
 Converted Expansions/
   Faded Reels/
-    Samples/Drums/Kick/...     same folders as in the expansion
     NYC Kit.xpj
     NYC Kit_[ProjectData]/     the samples this kit uses
+    Samples/Drums/Kick/...     only with --samples: same folders as in the expansion
 ```
+
+Convert several expansions at once, to a folder of your choice:
+
+```sh
+python3 maschine2mpc.py "/Users/Shared/Faded Reels Library" "/Users/Shared/Lilac Glare Library" -o ~/Music/MPC
+python3 maschine2mpc.py /Users/Shared -o ~/Music/MPC      # every expansion in this folder
+```
+
+Given a folder that holds `... Library` folders, it converts those with Maschine
+kits and ignores the rest. An expansion that is already in the output folder is
+skipped, unless you add `--force`. A problem with one expansion doesn't stop the
+others, except when the disk is full.
+
+To see first how much space the result needs, add `--size`. It writes nothing:
+
+```
+Expansion                         Kits   Files      Size   On card
+Faded Reels                         50     835    524 MB    582 MB
+```
+
+`Size` is the files themselves. `On card` is an estimate of what they take up on an
+SD card, where each file fills whole blocks (128 KB assumed). Options that change
+the output, such as `--samples`, count too. All kits have to be read for this,
+so a large collection takes a minute or so.
+
+## On the MPC
 
 Copy the whole `Faded Reels` folder to the SD card. On the MPC:
 
@@ -32,36 +58,36 @@ sequences and their notes. Save your project first if you want to keep its sound
 With [SampQOL](https://github.com/snarebes/SampQOL-OS), it puts the kit on a track
 in your current project.
 
-All samples are copied, also those no kit uses. Samples that are in a kit are
-stored twice, because the MPC needs them together in `_[ProjectData]`.
+By default only the samples the kits use are copied. Add `--samples` to also get the
+expansion's whole `Samples` folder, for use outside the kits. Samples that are in a
+kit are then stored twice, because the MPC needs them together in `_[ProjectData]`.
 
 | Option | Effect |
 | --- | --- |
 | `-o DIR` | output folder (default `Converted Expansions`) |
 | `--kit NAME` | only this kit; repeatable |
-| `--used-only` | copy only the samples the kits use |
+| `--samples` | also copy the whole `Samples` folder, including samples no kit uses |
 | `--no-warp` | play loops at their original tempo |
 | `--force` | update an existing output folder |
-| `--dry-run` | write nothing |
+| `--size` | only report roughly how much space the result takes |
+| `--dry-run` | write nothing, but report what would be converted |
 | `-v` | list every remark, such as pads that stay empty |
 | `--format xpm` | write drum programs instead of `.xpj`; `both` writes both |
-| `--flat` | `.xpm` only: a folder per kit, with its samples next to the `.xpm` |
-| `--reference name` | `.xpm` only: put the subfolder in `SampleName` as well as `SampleFile` |
 
 ## `.xpj` or `.xpm`
 
 Both load with `Load Kit`, but a `.xpm` needs SampQOL. Tested on an MPC Sample with
 SampQOL 0.6a1:
 
-| | `.xpj` | `.xpm` with `--flat` |
+| | `.xpj` | `.xpm` |
 | --- | --- | --- |
 | `Load Kit` with SampQOL | onto a track | onto a track |
 | `Load Kit` on stock firmware | replaces all banks, keeps the sequences | not possible |
 | Tuning, choke groups, reverse, warp | yes | yes |
 | Loops, with crossfade | yes | no, the pad plays once |
 
-- Without `--flat`, a `.xpm` refers to `Samples/...`. Load Kit can't follow that
-  and says "No samples found next to the .xpm file".
+- Each `.xpm` gets a folder of its own, with the kit's samples next to it. Load Kit
+  doesn't look in other folders.
 - Each `.xpm` gets the preview Maschine has for the kit, as
   `[Previews]/<kit>.xpm.ogg`. SampQOL plays it when you select the kit in Sample
   Select (OGG previews need SampQOL 0.5.0 or later).

@@ -1,11 +1,17 @@
+import errno
 import gzip
+import io
+import itertools
 import json
+import shutil
 import struct
 import tempfile
 import types
 import unittest
 import xml.etree.ElementTree as ET
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 import maschine2mpc
 import mxgrp
@@ -13,7 +19,7 @@ import xpj
 import xpm
 
 FADED_REELS = Path("/Users/Shared/Faded Reels Library")
-ARGS = types.SimpleNamespace(reference="file", no_warp=False)
+ARGS = types.SimpleNamespace(no_warp=False)
 
 
 def zone(path="Samples/Drums/Kick/K.wav", **changes):
@@ -118,16 +124,127 @@ class Synthetic(unittest.TestCase):
         self.assertEqual(pads[1].layers[0].sample_file, "Samples/b/K.wav")
 
 
+class Terminal(io.StringIO):
+    def isatty(self):
+        return True
+
+
+class Batch(unittest.TestCase):
+    """Whole runs on made-up expansions; only the .mxgrp reader is faked."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve()
+        self.shared, self.output = self.root / "Shared", self.root / "Out"
+        for name in ("A", "B"):
+            samples = self.shared / f"{name} Library/Samples"
+            samples.mkdir(parents=True)
+            (samples / "K.wav").write_bytes(bytes(200_000))
+            (samples / "Unused.wav").write_bytes(bytes(1_000))
+            previews = samples.parent / "Groups/.previews"
+            previews.mkdir(parents=True)
+            (previews / f"{name} Kit.mxgrp.ogg").write_bytes(b"OggS")
+            (previews.parent / f"{name} Kit.mxgrp").touch()
+        (self.shared / "Piano Library/Samples").mkdir(parents=True)     # no kits
+        group = types.SimpleNamespace(
+            warnings=[], sounds=[mxgrp.Sound("K", zones=[zone("Samples/K.wav")])])
+        patcher = mock.patch.object(mxgrp, "read_group", return_value=group)
+        self.read_group = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_main(self, *options, terminal=False):
+        """(exit code, stdout, stderr)"""
+        out, err = io.StringIO(), Terminal() if terminal else io.StringIO()
+        argv = ["maschine2mpc.py", "-o", str(self.output), *map(str, options)]
+        with mock.patch("sys.argv", argv), redirect_stdout(out), redirect_stderr(err):
+            code = maschine2mpc.main()
+        return code, out.getvalue(), err.getvalue()
+
+    def written(self):
+        return {p.relative_to(self.output).as_posix(): p.stat().st_size
+                for p in self.output.rglob("*") if p.is_file()}
+
+    def test_a_folder_of_expansions_goes_to_the_output_folder(self):
+        code, out, err = self.run_main(self.shared, self.shared / "A Library")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(set(self.written()), {
+            f"{n}/{file}" for n in "AB" for file in (
+                f"{n} Kit.xpj", f"{n} Kit_[ProjectData]/K.wav")})
+        self.assertIn("converted 2 of 2 expansions: 2 kits", out)
+
+    def test_programs_get_samples_and_preview_beside_them(self):
+        self.run_main(self.shared / "A Library", "--format", "xpm")
+        self.assertEqual(set(self.written()), {
+            "A/A Kit/K.wav", "A/A Kit/A Kit.xpm",
+            "A/A Kit/[Previews]/A Kit.xpm.ogg"})
+
+    def test_samples_option_adds_the_whole_folder(self):
+        self.run_main(self.shared / "A Library", "--samples")
+        self.assertEqual(set(self.written()), {
+            "A/Samples/K.wav", "A/Samples/Unused.wav", "A/A Kit.xpj",
+            "A/A Kit_[ProjectData]/K.wav"})
+
+    def test_size_writes_nothing_and_matches_the_result(self):
+        for options in ([], ["--samples"], ["--format", "xpm"], ["--format", "both"]):
+            totals = []
+            add = maschine2mpc.Totals.add
+            with mock.patch.object(maschine2mpc.Totals, "add",
+                                   lambda t, other: (totals.append(other), add(t, other))):
+                code, out, _ = self.run_main(self.shared, "--size", *options)
+            self.assertEqual(code, 0)
+            self.assertFalse(self.output.exists())
+            self.assertIn("Total", out)
+            self.run_main(self.shared, *options)
+            sizes = self.written().values()
+            self.assertEqual(sum(t.files for t in totals), len(sizes))
+            self.assertAlmostEqual(sum(t.size for t in totals) / sum(sizes), 1, delta=0.1)
+            shutil.rmtree(self.output)
+
+    def test_size_counts_whole_blocks_and_ignores_existing_output(self):
+        self.run_main(self.shared / "A Library")
+        code, out, _ = self.run_main(self.shared / "A Library", "--size", "--samples")
+        self.assertEqual(code, 0)
+        # 2 x 200 kB, 1 kB and the .xpj: 2 + 2 + 1 + 1 blocks of 131 kB
+        self.assertIn(maschine2mpc.size_row("A", maschine2mpc.Totals(
+            1, 1, 4, 438_000, 6 * 131_072)), out)
+
+    def test_one_bad_expansion_does_not_stop_the_rest(self):
+        (self.output / "A").mkdir(parents=True)
+        code, out, err = self.run_main(self.shared)
+        self.assertEqual(code, 1)
+        self.assertIn("already exists", err)
+        self.assertIn("converted 1 of 2", out)
+        self.assertIn("B/B Kit.xpj", self.written())
+
+    def test_errors_continue_but_a_full_disk_ends_the_batch(self):
+        for number, attempts in ((errno.EACCES, 2), (errno.ENOSPC, 1)):
+            with mock.patch.object(maschine2mpc, "write_files",
+                                   side_effect=OSError(number, "x")) as write:
+                code, _, err = self.run_main(self.shared, "--force")
+            self.assertEqual((code, write.call_count), (1, attempts))
+            self.assertIn("STOPPED", err)
+
+    def test_output_inside_an_expansion_is_refused(self):
+        self.output = self.shared / "A Library"
+        self.assertEqual(self.run_main(self.shared / "A Library")[0], 1)
+        self.assertFalse((self.output / "A").exists())
+
+    def test_progress_only_on_a_terminal(self):
+        self.assertEqual(self.run_main(self.shared, "--force")[2], "")
+        with mock.patch.object(maschine2mpc.time, "monotonic", side_effect=itertools.count(1)):
+            err = self.run_main(self.shared, "--force", terminal=True)[2]
+        self.assertIn("Reading [", err)
+        self.assertIn("Writing [", err)
+        self.assertTrue(err.endswith("\r"))
+
+
 @unittest.skipUnless(FADED_REELS.is_dir(), "Faded Reels is not installed")
 class RealKit(unittest.TestCase):
-    def test_preview_is_named_after_the_program(self):
+    def test_preview_is_found(self):
         kit = FADED_REELS / "Groups/Kits/NYC Kit.mxgrp"
-        with tempfile.TemporaryDirectory() as folder:
-            program = Path(folder) / "NYC Kit.xpm"
-            self.assertTrue(maschine2mpc.copy_preview(kit, program))
-            copy = Path(folder) / "[Previews]/NYC Kit.xpm.ogg"
-            self.assertEqual(copy.read_bytes()[:4], b"OggS")
-            self.assertFalse(maschine2mpc.copy_preview(kit.with_name("X.mxgrp"), program))
+        self.assertEqual(maschine2mpc.find_preview(kit).read_bytes()[:4], b"OggS")
+        self.assertIsNone(maschine2mpc.find_preview(kit.with_name("X.mxgrp")))
 
     def test_nyc_kit(self):
         group = mxgrp.read_group(FADED_REELS / "Groups/Kits/NYC Kit.mxgrp")

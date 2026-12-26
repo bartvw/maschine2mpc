@@ -6,19 +6,23 @@
 creates
 
     Converted Expansions/Faded Reels/
-      Samples/...            same folders as in the expansion
       NYC Kit.xpj            one per kit; open it with Load Kit on the MPC
       NYC Kit_[ProjectData]/ the samples that kit uses
 
-The expansion itself is only read. Python 3.8+, no dependencies.
+With --samples, the expansion's whole Samples folder is added, same structure.
+
+Give it several expansions, or the folder they are in, to convert them all.
+The expansions themselves are only read. Python 3.8+, no dependencies.
 """
 import argparse
 import dataclasses
+import errno
 import math
 import re
 import shutil
 import struct
 import sys
+import time
 import unicodedata
 from pathlib import Path, PurePosixPath
 
@@ -33,6 +37,55 @@ COLORS = [  # first match on the sample's path wins
 ]
 DEFAULT_COLOR = 0x8C1BFF
 MPC_FILTERS = {1: 2, 2: 11, 3: 7}      # low-, band-, high-pass, all 2-pole
+# Typical sizes of the files we generate, to estimate without generating them.
+GENERATED_SIZE = {".xpj": 37_000, ".xpm": 990_000}
+CARD_BLOCK = 128 * 1024     # usual exFAT allocation unit; every file takes whole ones
+
+
+@dataclasses.dataclass
+class Totals:
+    expansions: int = 0
+    kits: int = 0
+    files: int = 0
+    size: int = 0
+    card: int = 0
+
+    def add(self, other):
+        for field in dataclasses.fields(self):
+            setattr(self, field.name, getattr(self, field.name) + getattr(other, field.name))
+
+
+class Progress:
+    """A status line that rewrites itself; silent if stderr isn't a terminal."""
+
+    def __init__(self, stream=None):
+        self.stream = stream or sys.stderr
+        self.active = self.stream.isatty()
+        self.width = 0       # of the text now on screen
+        self.shown = 0.0
+
+    def show(self, action, done, total, text):
+        now = time.monotonic()
+        if not self.active or now - self.shown < 0.1:
+            return
+        self.shown = now
+        share = min(done / total, 1.0) if total else 1.0
+        bar = "#" * int(share * 20)
+        line = f"  {action} [{bar:<20}] {share:4.0%}  {text}"
+        line = line[:shutil.get_terminal_size().columns - 1]
+        self.stream.write("\r" + line.ljust(self.width))
+        self.stream.flush()
+        self.width = len(line)
+
+    def clear(self):
+        if self.width:
+            self.stream.write("\r" + " " * self.width + "\r")
+            self.stream.flush()
+            self.width = 0
+
+    def print(self, text, **options):
+        self.clear()
+        print(text, **options)
 
 
 class SampleStore:
@@ -156,11 +209,10 @@ def is_loop(zone):
     return zone.beats >= 1 and abs(zone.beats - round(zone.beats)) < 0.005
 
 
-def make_layer(zone, sound, relative, reference, info):
+def make_layer(zone, sound, relative, info):
     key = min(max(mxgrp.BASE_KEY, zone.key_low), zone.key_high)
     cents = max(-3600, min(3600, round((sound.tune + key - zone.root) * 100)))
     coarse = int(math.copysign((abs(cents) + 50) // 100, cents))
-    path = PurePosixPath(relative)
     looped = is_loop(zone) if sound.audio_module else zone.loop and sound.envelope == 2
     end = zone.loop_end if looped else zone.end
     if end == mxgrp.WHOLE_FILE:
@@ -170,7 +222,7 @@ def make_layer(zone, sound, relative, reference, info):
     crossfade = max(0, min(zone.crossfade, zone.loop_start - zone.start,
                            end + 1 - zone.loop_start)) if looped else 0
     return xpm.Layer(
-        sample_name=path.stem if reference == "file" else str(path.with_suffix("")),
+        sample_name=PurePosixPath(relative).stem,
         sample_file=relative, start=zone.start, end=end + 1,
         volume=mpc_volume(decibels(zone.gain)),
         coarse=coarse, fine=cents - coarse * 100,
@@ -215,7 +267,7 @@ def make_pad(sound, store, args, note):
             note(f"{sound.name}: sample not found: {zone.path}")
             continue
         info = store.info(relative)
-        layer = make_layer(zone, sound, relative, args.reference, info)
+        layer = make_layer(zone, sound, relative, info)
         layers.append(layer)
         if info:
             duration = max(duration or 0, (layer.end - layer.start) / info[1])
@@ -247,9 +299,22 @@ def make_pad(sound, store, args, note):
     return pad
 
 
-def find_kits(source):
+def find_kits(source, names=None):
+    """The expansion's kits, or only those called one of `names`."""
+    wanted = {_key(name) for name in names or ()}
     return sorted(p for p in source.rglob("*")
-                  if p.suffix.lower() == ".mxgrp" and not p.name.startswith("."))
+                  if p.suffix.lower() == ".mxgrp" and not p.name.startswith(".")
+                  and (not wanted or _key(p.stem) in wanted))
+
+
+def find_expansions(folder, names=None):
+    """The folder itself, or if it holds "... Library" folders, those with kits."""
+    if folder.name.endswith(" Library"):
+        return [folder]
+    libraries = sorted(p for p in folder.glob("* Library") if p.is_dir())
+    if not libraries:
+        return [folder]
+    return [p for p in libraries if find_kits(p, names)]
 
 
 def unique_name(kit, taken):
@@ -270,16 +335,10 @@ def copy_sample(path, destination):
     shutil.copyfile(path, destination)
 
 
-def copy_preview(kit, program):
-    """Put Maschine's preview of a kit where Load Kit looks for it.
-
-    Returns False if the expansion has none.
-    """
-    source = kit.parent / ".previews" / f"{kit.name}.ogg"
-    if not source.is_file():
-        return False
-    copy_sample(source, program.parent / "[Previews]" / f"{program.name}.ogg")
-    return True
+def find_preview(kit):
+    """Maschine's own preview of a kit, or None if the expansion has none."""
+    preview = kit.parent / ".previews" / f"{kit.name}.ogg"
+    return preview if preview.is_file() else None
 
 
 def beside(pads, names):
@@ -290,108 +349,193 @@ def beside(pads, names):
         for layer in pad.layers]) for pad in pads]
 
 
-def convert(source, output, args):
+def plan_kit(title, pads, kit, store, target, args, note):
+    """[(destination, source)] for one kit. The source is a file to copy, or a
+    function that returns the contents."""
+    files = []
+    if args.format in ("xpm", "both"):
+        # The MPC only finds samples in the .xpm's own folder, so each kit gets one.
+        folder, names = target / title, xpj.flat_names(pads)
+        files += [(folder / name, store.used[relative]) for relative, name in names.items()]
+        flat = beside(pads, names)
+        program = folder / f"{title}.xpm"
+        files.append((program, lambda: xpm.program(title, flat).encode("utf-8")))
+        preview = find_preview(kit)
+        if preview:
+            # Where Load Kit looks for it.
+            files.append((folder / "[Previews]" / f"{program.name}.ogg", preview))
+        else:
+            note("no preview in the expansion")
+    if args.format in ("xpj", "both"):
+        data = target / xpj.data_folder(title)
+        files += [(data / name, store.used[relative])
+                  for relative, name in xpj.flat_names(pads).items()]
+        files.append((target / f"{title}.xpj", lambda: xpj.project(title, pads)[0]))
+    return files
+
+
+def file_size(destination, source):
+    if callable(source):
+        return GENERATED_SIZE[destination.suffix]
+    return source.stat().st_size
+
+
+def write_files(files, sizes, progress):
+    total, done = sum(sizes), 0
+    for (destination, source), size in zip(files, sizes):
+        progress.show("Writing", done, total,
+                      f"{human(done)} of {human(total)}  {destination.name}")
+        if callable(source):
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(source())
+        else:
+            copy_sample(source, destination)
+        done += size
+    progress.clear()
+
+
+def human(size):
+    """Decimal units, like Finder and the label on an SD card."""
+    if size < 999_500_000:
+        return f"{size / 1e6:.0f} MB"
+    return f"{size / 1e9:.1f} GB"
+
+
+def size_row(name, totals):
+    return (f"{name:<32}{totals.kits:>6}{totals.files:>8}"
+            f"{human(totals.size):>10}{human(totals.card):>10}")
+
+
+def convert(source, output, args, progress, totals, label=""):
+    """Convert one expansion, or only measure it, and add it to `totals`.
+
+    Returns False if anything went wrong.
+    """
     name = re.sub(r" Library$", "", source.name)
-    kits = find_kits(source)
-    if args.kit:
-        wanted = {_key(k) for k in args.kit}
-        kits = [k for k in kits if _key(k.stem) in wanted]
+    kits = find_kits(source, args.kit)
     if not kits:
-        print(f"{name}: no matching .mxgrp kits found", file=sys.stderr)
+        print(f"{label}{name}: no matching .mxgrp kits found", file=sys.stderr)
         return False
     target = output / name
-    if target.exists() and not args.force:
-        print(f"{name}: {target} already exists; use --force to update it", file=sys.stderr)
+    if source == target or source in target.parents:
+        print(f"{label}{name}: the output folder is inside the expansion", file=sys.stderr)
+        return False
+    if target.exists() and not args.force and not args.size:
+        print(f"{label}{name}: {target} already exists; use --force to update it", file=sys.stderr)
         return False
 
-    print(f"{name}: {len(kits)} kits")
-    store, programs, taken, failed, notes = SampleStore(source), {}, set(), 0, 0
-    origin = {}
-    for kit in kits:
+    if not args.size:
+        print(f"{label}{name}: {len(kits)} kits")
+    store, taken, failed, notes = SampleStore(source), set(), 0, 0
+    count, kit_files, needed = 0, [], set()
+    for number, kit in enumerate(kits):
+        progress.show("Reading", number, len(kits),
+                      f"{name}: {kit.stem}" if args.size else kit.stem)
         messages = []
         try:
             group = mxgrp.read_group(kit)
         except mxgrp.FormatError as exc:
-            print(f"  {kit.stem}: SKIPPED, {exc}")
+            progress.print(f"  {kit.stem}: SKIPPED, {exc}")
             failed += 1
             continue
         messages += group.warnings
         pads = [make_pad(s, store, args, messages.append) for s in group.sounds]
+        usable = any(pad.layers for pad in pads)
+        if usable:
+            count += 1
+            needed.update(layer.sample_file for pad in pads for layer in pad.layers)
+            kit_files += plan_kit(unique_name(kit, taken), pads, kit, store, target, args,
+                                  messages.append)
         notes += len(messages)
         if args.verbose:
             for message in messages:
-                print(f"  {kit.stem}: {message}")
-        if not any(pad.layers for pad in pads):
-            print(f"  {kit.stem}: SKIPPED, no usable samples")
-            continue
-        title = unique_name(kit, taken)
-        programs[title], origin[title] = pads, kit
+                progress.print(f"  {kit.stem}: {message}")
+        if not usable and (args.verbose or not args.size):
+            progress.print(f"  {kit.stem}: SKIPPED, no usable samples")
 
-    samples = dict(store.used) if args.used_only else {**dict(store.own()), **store.used}
-    if args.dry_run:
-        print(f"  would write {len(programs)} kits and {len(samples)} samples to {target}")
+    samples, summary = {}, f"{count} kits with {len(needed)} samples"
+    if args.samples:
+        samples = dict(store.own())
+        summary += f", and the whole Samples folder ({len(samples)} files)"
+    files = [(target / relative, path) for relative, path in samples.items()] + kit_files
+    sizes = [file_size(*file) for file in files]
+    progress.clear()
+    found = Totals(1, count, len(files), sum(sizes),
+                   sum(-(-size // CARD_BLOCK) * CARD_BLOCK for size in sizes))
+    if args.size:
+        print(size_row(name, found))
+    elif args.dry_run:
+        print(f"  would write {summary} to {target}")
     else:
         target.mkdir(parents=True, exist_ok=True)
-        for relative, path in samples.items():
-            copy_sample(path, target / relative)
-        for title, pads in programs.items():
-            if args.format in ("xpm", "both"):
-                folder = target
-                if args.flat:
-                    folder, names = target / title, xpj.flat_names(pads)
-                    for relative, name in names.items():
-                        copy_sample(store.used[relative], folder / name)
-                    pads_out = beside(pads, names)
-                else:
-                    pads_out = pads
-                program = folder / f"{title}.xpm"
-                program.write_text(xpm.program(title, pads_out), encoding="utf-8")
-                if not copy_preview(origin[title], program):
-                    notes += 1
-                    if args.verbose:
-                        print(f"  {title}: no preview in the expansion")
-            if args.format in ("xpj", "both"):
-                blob, names = xpj.project(title, pads)
-                for relative, name in names.items():
-                    copy_sample(store.used[relative], target / xpj.data_folder(title) / name)
-                (target / f"{title}.xpj").write_bytes(blob)
-        print(f"  {len(programs)} kits, {len(samples)} samples -> {target}")
-    if notes and not args.verbose:
+        write_files(files, sizes, progress)
+        print(f"  {summary} -> {target}")
+    totals.add(found)
+    if notes and not args.verbose and not args.size:
         print(f"  {notes} remarks (empty pads, missing samples); show them with -v")
     return not failed
 
 
+def convert_all(sources, output, args, progress):
+    """Convert every expansion; a problem with one doesn't stop the others."""
+    ok, totals = True, Totals()
+    if args.size:
+        print(f"{'Expansion':<32}{'Kits':>6}{'Files':>8}{'Size':>10}{'On card':>10}")
+    for number, source in enumerate(sources, 1):
+        label = f"[{number}/{len(sources)}] " if len(sources) > 1 and not args.size else ""
+        try:
+            ok = convert(source, output, args, progress, totals, label) and ok
+        except OSError as exc:
+            ok = False
+            progress.print(f"{label}{source.name}: STOPPED, {exc}; if part of it was written, "
+                           "use --force to finish it", file=sys.stderr)
+            if exc.errno == errno.ENOSPC:
+                break       # the others won't fit either
+        finally:
+            progress.clear()
+    if args.size:
+        if len(sources) > 1:
+            print(size_row("Total", totals))
+        print("Estimates. On card: with the 128 KB blocks an SD card (exFAT) usually has.")
+    elif len(sources) > 1:
+        verb = "would convert" if args.dry_run else "converted"
+        print(f"{verb} {totals.expansions} of {len(sources)} expansions: "
+              f"{totals.kits} kits, about {human(totals.size)}")
+    return ok
+
+
 def main():
     parser = argparse.ArgumentParser(description="Convert Maschine expansions to MPC kits.")
-    parser.add_argument("expansion", nargs="+", type=Path, help="expansion folder(s)")
-    parser.add_argument("-o", "--output", type=Path, default=Path("Converted Expansions"))
+    parser.add_argument("expansion", nargs="+", type=Path, help="expansion folder(s), or a folder that holds them")
+    parser.add_argument("-o", "--output", type=Path, default=Path("Converted Expansions"),
+                        metavar="DIR", help="output folder (default: %(default)s)")
     parser.add_argument("--kit", action="append", metavar="NAME",
                         help="convert only this kit (repeatable)")
     parser.add_argument("--format", choices=("xpm", "xpj", "both"), default="xpj",
                         help="MPC projects (default), drum programs, or both")
-    parser.add_argument("--flat", action="store_true",
-                        help="for .xpm: a folder per kit, with its samples next to the .xpm")
-    parser.add_argument("--used-only", action="store_true",
-                        help="copy only samples the kits use, not the whole Samples folder")
-    parser.add_argument("--reference", choices=("file", "name"), default="file",
-                        help="for .xpm, where the subfolder goes: only in SampleFile (default), "
-                             "or in SampleName too")
+    parser.add_argument("--samples", action="store_true",
+                        help="also copy the expansion's whole Samples folder, "
+                             "including samples no kit uses")
     parser.add_argument("--no-warp", action="store_true",
                         help="play loops at their original tempo")
     parser.add_argument("--force", action="store_true", help="update an existing output folder")
     parser.add_argument("--dry-run", action="store_true", help="write nothing")
+    parser.add_argument("--size", action="store_true",
+                        help="only report roughly how much space the result takes; write nothing")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args()
-    if args.flat and args.format == "xpj":
-        parser.error("--flat needs --format xpm or both")
-    ok = True
-    for source in args.expansion:
-        source = source.resolve()
-        if not source.is_dir():
-            print(f"{source}: not a folder", file=sys.stderr)
+    ok, sources = True, []
+    for folder in args.expansion:
+        folder = folder.resolve()
+        found = find_expansions(folder, args.kit) if folder.is_dir() else []
+        if not found:
+            reason = "no expansions with matching kits" if folder.is_dir() else "not a folder"
+            print(f"{folder}: {reason}", file=sys.stderr)
             ok = False
-            continue
-        ok = convert(source, args.output.resolve(), args) and ok
+        sources += found
+    sources = list(dict.fromkeys(sources))
+    if sources:
+        ok = convert_all(sources, args.output.resolve(), args, Progress()) and ok
     return 0 if ok else 1
 
 

@@ -5,8 +5,8 @@ Guidance for Claude Code when working in this folder.
 ## What this is
 
 maschine2mpc converts Native Instruments Maschine expansions to kits for the
-Akai MPC Sample: one `.xpj` per kit (a project file, loaded as a kit), plus the expansion's `Samples`
-folder with its structure intact. [README.md](README.md) covers usage, options
+Akai MPC Sample: one `.xpj` per kit (a project file, loaded as a kit) with the samples it
+uses, and with `--samples` the expansion's `Samples` folder, structure intact. [README.md](README.md) covers usage, options
 and what is and isn't converted.
 
 ## Commands
@@ -14,6 +14,7 @@ and what is and isn't converted.
 ```sh
 python3 maschine2mpc.py "/Users/Shared/<Name> Library" --kit "NYC Kit" -v
 python3 maschine2mpc.py "/Users/Shared/<Name> Library" --dry-run    # writes nothing
+python3 maschine2mpc.py /Users/Shared --size                        # space needed, writes nothing
 python3 -m unittest                                                 # run after every change
 ```
 
@@ -24,6 +25,8 @@ Python 3.8+, standard library only. Keep it free of dependencies.
 - `mxgrp.py`: reads Maschine groups (`.mxgrp`).
 - `maschine2mpc.py`: command line, sample lookup, and the translation of
   Maschine values to MPC values (`make_pad`, `make_layer`, `set_envelope`).
+  `plan_kit` lists every output file; `--size`, the progress line and the writing
+  all use that list, so add new output files there.
 - `xpj.py`: writes projects, by filling in `project-template.json.gz`.
 - `xpm.py`: writes drum programs. Also holds the `Pad` and `Layer` classes that
   both writers use.
@@ -33,8 +36,8 @@ Python 3.8+, standard library only. Keep it free of dependencies.
 
 - The expansions in `/Users/Shared/* Library` are read-only source material.
   Reading all of them for a test is fine; convert only the ones the user names.
-- Copy the whole `Samples` folder by default, also samples no kit uses. The user
-  works with the samples outside the kits too.
+- By default write only what the kits need. The whole `Samples` folder, also samples
+  no kit uses, is opt-in with `--samples`.
 - Ask before writing to the MPC's card (`/Volumes/MPCSAMPLE`), and never
   overwrite or delete existing folders there. After copying, compare with
   `diff -r -x '._*' -x .DS_Store`; macOS adds those files itself.
@@ -52,9 +55,9 @@ Tested on the device in December 2026, with SampQOL 0.6a1 on the card:
 - `.xpj` with `<kit>_[ProjectData]/` next to it loads and plays. The samples must
   be flat in that folder, so names that clash get a number (`flat_names`).
 - `.xpm` is loaded by SampQOL, not by Akai's firmware, and only with the samples in
-  the `.xpm`'s own folder (`--flat`). Subfolders fail with "No samples found next to
+  the `.xpm`'s own folder, so that is the only layout we write. Subfolders fail with "No samples found next to
   the .xpm file". That is why `.xpj` is the default.
-- With 0.6a1 a `--flat` `.xpm` loads with tuning, warp tempo, choke groups and
+- With 0.6a1 a `.xpm` loads with tuning, warp tempo, choke groups and
   one-shot/note-on, and reverse if written as `Direction` 1 (`SliceLoop` 3 does
   nothing). Loops don't load, whether written as `SliceLoop`, `Loop` or both.
 - Loops need Maschine's crossfade, or they click. The MPC applies
