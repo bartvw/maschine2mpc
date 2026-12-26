@@ -96,7 +96,8 @@ SampQOL 0.6a1:
 
 ## What is converted
 
-- Pads 1-16, sample start and end, velocity layers (at most 4), tuning, reverse.
+- Pads 1-16, sample start and end, velocity layers (at most 4), tuning (including
+  the pad's base key), reverse.
 - Volume, pan, choke groups (as mute groups), 2-pole filter, volume envelope.
 - Loops, with their crossfade. It is shortened if there is less audio before the loop.
 - Audio module loops: looped and warped, with the BPM computed from the length

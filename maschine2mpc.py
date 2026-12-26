@@ -140,7 +140,7 @@ def _key(path):
     return unicodedata.normalize("NFC", path).casefold()
 
 
-def pick_zones(zones, note=mxgrp.BASE_KEY):
+def pick_zones(zones, note):
     """Zones that sound when a Maschine pad is hit (it plays `note`)."""
     hit = [z for z in zones if z.key_low <= note <= z.key_high]
     if not hit and zones:
@@ -209,8 +209,14 @@ def is_loop(zone):
     return zone.beats >= 1 and abs(zone.beats - round(zone.beats)) < 0.005
 
 
+def played_note(sound):
+    """The note a pad plays. An Audio module clip has no root note to compare
+    it with, so its base key doesn't transpose it."""
+    return mxgrp.BASE_KEY if sound.audio_module else sound.base_key
+
+
 def make_layer(zone, sound, relative, info):
-    key = min(max(mxgrp.BASE_KEY, zone.key_low), zone.key_high)
+    key = min(max(played_note(sound), zone.key_low), zone.key_high)
     cents = max(-3600, min(3600, round((sound.tune + key - zone.root) * 100)))
     coarse = int(math.copysign((abs(cents) + 50) // 100, cents))
     looped = is_loop(zone) if sound.audio_module else zone.loop and sound.envelope == 2
@@ -261,7 +267,7 @@ def make_pad(sound, store, args, note):
             note(f"{sound.name}: no sample (synth or plug-in), pad left empty")
         return xpm.Pad()
     layers, tempo, duration = [], 0.0, None
-    for zone in pick_zones(sound.zones):
+    for zone in pick_zones(sound.zones, played_note(sound)):
         relative = store.find(zone)
         if relative is None:
             note(f"{sound.name}: sample not found: {zone.path}")

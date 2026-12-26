@@ -52,6 +52,7 @@ class Sound:
     volume: float = 0.75
     pan: float = 0.0             # -1..1
     choke: int = 0
+    base_key: int = BASE_KEY     # the note the pad plays
     envelope: int = 0    # 0 one-shot, 1 AHD, 2 ADSR
     reverse: bool = False
     tune: float = 0.0    # semitones
@@ -302,7 +303,7 @@ def _read_pad_settings(data, names, sounds):
             return None
         key, v, p, c = (value for _, value in kinds)
         good = 0 <= key <= 127 and 0 <= v <= 1 and -1 <= p <= 1 and 0 <= c <= 16
-        return (v, p, c) if good else None
+        return (v, p, c, key) if good else None
 
     # Without any default base key, try the distances seen in other files.
     candidates = [k for k, _ in found.most_common(3) if k] + ([-44, -568] if lead else [-34])
@@ -310,7 +311,7 @@ def _read_pad_settings(data, names, sounds):
     for index, sound in enumerate(sounds):
         values = settings(index, best)
         if values:
-            sound.volume, sound.pan, sound.choke = values
+            sound.volume, sound.pan, sound.choke, sound.base_key = values
             sound.has_settings = True
 
 
@@ -327,7 +328,7 @@ def read_group(path):
     _read_pad_settings(data, names, sounds)
     unread = [s.name for s in sounds if not s.has_settings]
     if unread:
-        warnings.append(f"volume, pan and choke not readable for: {', '.join(unread)}")
+        warnings.append(f"volume, pan, choke and base key not readable for: {', '.join(unread)}")
 
     starts = [n[0] for n in names]
     cursors, clips = {}, {}

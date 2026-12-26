@@ -66,6 +66,22 @@ class Synthetic(unittest.TestCase):
         layer = self.pad(zones=[zone()], tune=-7.25).layers[0]
         self.assertEqual((layer.coarse, layer.fine), (-7, -25))
 
+    def test_base_key_sets_the_pitch(self):
+        layer = self.pad(zones=[zone(root=65)], base_key=65).layers[0]
+        self.assertEqual((layer.coarse, layer.fine), (0, 0))
+        layer = self.pad(zones=[zone()], base_key=48).layers[0]
+        self.assertEqual(layer.coarse, -12)
+
+    def test_base_key_picks_the_slice(self):
+        slices = [zone(root=k, key_low=k, key_high=k, start=k * 100, end=k * 100 + 99)
+                  for k in range(4)]
+        layers = self.pad(zones=slices, base_key=0).layers
+        self.assertEqual([(x.start, x.coarse) for x in layers], [(0, 0)])
+
+    def test_base_key_does_not_transpose_audio_clips(self):
+        pad = self.pad(zones=[zone(beats=4.0)], audio_module=True, base_key=67)
+        self.assertEqual(pad.layers[0].coarse, 0)
+
     def test_missing_and_escaping_paths_are_refused(self):
         for path in ("Samples/none.wav", "../../etc/x.wav", "/etc/x.wav"):
             self.assertFalse(self.pad(zones=[zone(path)]).layers)
@@ -253,6 +269,7 @@ class RealKit(unittest.TestCase):
         self.assertEqual(snare.zones[0].path, "Samples/Drums/Snare/Snare NYC 1.wav")
         self.assertEqual(round(snare.tune, 1), 10.0)
         self.assertEqual(bass.name, "Bass C NYC")
+        self.assertEqual([s.base_key for s in group.sounds], [60] * 15 + [72])
         self.assertFalse(synth.zones)
 
 

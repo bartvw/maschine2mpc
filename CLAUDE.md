@@ -88,6 +88,8 @@ Tested on the device in December 2026, with SampQOL 0.6a1 on the card:
   per value (`lead`). Don't hard-code offsets from one kit: the distances differ
   per Maschine version. After changing `mxgrp.py`, parse all installed `.mxgrp`
   files. The last full run read all 2,455 without errors.
+- A pad plays its `base_key`, not always 60: it sets the pitch relative to the zone's
+  root and picks the zone or slice. Sliced loops often start at key 0.
 - Zone `end` and `loop_end` are inclusive; `Layer.end` and the MPC are exclusive.
 - MPC volume 0.707946 is 0 dB and 1.0 is +6 dB. A layer's `gainCoefficient` in a
   `.xpj` is linear instead, with 1.0 as 0 dB.
