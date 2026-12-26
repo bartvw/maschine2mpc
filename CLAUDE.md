@@ -39,8 +39,9 @@ Python 3.8+, standard library only. Keep it free of dependencies.
 - By default write only what the kits need. The whole `Samples` folder, also samples
   no kit uses, is opt-in with `--samples`.
 - Ask before writing to the MPC's card (`/Volumes/MPCSAMPLE`), and never
-  overwrite or delete existing folders there. After copying, compare with
-  `diff -r -x '._*' -x .DS_Store`; macOS adds those files itself.
+  overwrite or delete existing folders there. After copying, compare only
+  file names and sizes, not contents (the user finds that too slow). Ignore `._*` and
+  `.DS_Store`; macOS adds those files itself.
 - Don't commit or publish `Converted Expansions/`: the samples are licensed.
 - Ask before downloading or installing anything.
 
